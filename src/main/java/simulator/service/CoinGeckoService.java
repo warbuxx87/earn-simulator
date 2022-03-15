@@ -7,13 +7,12 @@ import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.Map;
 import static simulator.conf.Constants.ALK_COIN_NAME;
-import static simulator.conf.Constants.supportedCoinNames;
 
 public class CoinGeckoService {
 
     Map<String, BigDecimal> coinPrices = new HashMap<>();
 
-    public Map<String, BigDecimal> getSupportedPrices() {
+    public Map<String, BigDecimal> getSupportedPrices(Map<String, String> supportedCoinNames) {
         CoinGeckoApiClient coinGeckoClient = new CoinGeckoApiClientImpl();
         try {
             for (String coin : supportedCoinNames.keySet()) {

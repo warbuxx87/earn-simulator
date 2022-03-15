@@ -1,6 +1,5 @@
 package simulator.conf;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -21,6 +20,7 @@ public class Constants {
     public static final String ETHERSCAN_API_KEY = "***REMOVED***";
     public static final String ALKEMI_API_HISTORY_URL = "https://api.alkemi.network/history";
     public static final String ALKEMI_API_MARKETS_URL = "https://api.alkemi.network/markets";
+    public static final String ALKEMI_API_ACCOUNTS_URL = "https://api.alkemi.network/accounts";
     public static final String ETHERSCAN_ACCOUNT_URL = "https://api.etherscan.io/api?module=account"
             + "&action=tokentx"
             + "&contractaddress=" + ALK_CONTRACT_ADDRESS

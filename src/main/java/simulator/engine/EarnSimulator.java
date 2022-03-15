@@ -15,27 +15,24 @@ import static simulator.conf.Constants.WETH_CONTRACT_ADDRESS;
 import simulator.model.Market;
 import static simulator.conf.Constants.supportedCoinNames;
 import static simulator.conf.Constants.supportedCoins;
+import simulator.service.EarnApiService;
 
 public class EarnSimulator {
 
     public static final boolean DEBUG = false;
-
     static String TITLES_FORMAT, LINE_ITEM_FORMAT;
     static String[] TITLES;
-
-//    static BigDecimal netDeposits, netBorrows,
-    static BigDecimal netDeposits, netBorrows,
-            spread, profit, totalOriginationFeesCollected,
+    static BigDecimal spread, profit, totalOriginationFeesCollected,
             totalSupplyInterest, totalBorrowInterest, totalOriginationFees,
             blockRateBorrow, blockRateSupply,
             simulatedPoolSize,
+            grandTotalDepositsInUSD = BigDecimal.ZERO,
+            grandTotalBorrowsInUSD = BigDecimal.ZERO,
             previousBlockRateBorrow = BigDecimal.ZERO,
             previousBlockRateSupply = BigDecimal.ZERO;
-
     static Map<String, BigDecimal> coinPrices;
     static HashMap<String, BigDecimal> supplyPositions = new HashMap<>();
     static HashMap<String, BigDecimal> borrowPositions = new HashMap<>();
-
     static List<Map<String, String>> transactions, simulatedPoolSizes;
     static Map<String, BigDecimal> actualPoolSizes = new HashMap<>();
     static Market market;
@@ -57,14 +54,19 @@ public class EarnSimulator {
             "InterestCollected"};
         TITLES = titles;
     }
+    static EarnApiService eas = new EarnApiService();
 
-    public static void simulateEarn(Map<String, BigDecimal> coinPricesIn, List<Map<String, String>> tradesIn, List<Map<String, JsonNode>> poolSizesIn) throws Exception {
+    public static void getProfit(Map<String, BigDecimal> coinPricesIn) throws Exception {
+
+        transactions = eas.getALKTrades();
+        System.out.println("GOT " + transactions.size() + " Earn Verified Transactions");
+        final List<Map<String, JsonNode>> poolSizes = eas.getPoolSizes();
+        System.out.println("GOT " + poolSizes.size() + " Current Pool Sizes");
 
         // init
         coinPrices = coinPricesIn; // use same FX for whole sim.
-        transactions = tradesIn;
         simulatedPoolSizes = null;
-        fetchActualPoolSizes(poolSizesIn);
+        parseActualPoolSizes(poolSizes);
         BigDecimal totalProfitInUSD = BigDecimal.ZERO; // totalProfit = total of all (4) market's profit
 
         // for each market, look at all its TXs
@@ -73,11 +75,13 @@ public class EarnSimulator {
             BigDecimal marketProfitInUSD = marketProfit.multiply(coinPrices.get(market.coin));
             totalProfitInUSD = totalProfitInUSD.add(marketProfitInUSD);
         }
-
-        System.out.println(String.format("totalProfit %25f %25f", totalProfitInUSD, totalProfitInUSD));
+        System.out.println(String.format("grandTotalDeposits                          %25f", grandTotalDepositsInUSD));
+        System.out.println(String.format("grandTotalBorrows                           %25f", grandTotalBorrowsInUSD));
+        System.out.println(String.format("difference                                  %25f", grandTotalDepositsInUSD.subtract(grandTotalBorrowsInUSD)));
+        System.out.println(String.format("totalProfit                                 %25f", totalProfitInUSD));
     }
 
-    private static void fetchActualPoolSizes(List<Map<String, JsonNode>> poolSizesIn) {
+    private static void parseActualPoolSizes(List<Map<String, JsonNode>> poolSizesIn) {
         for (Map<String, JsonNode> obj : poolSizesIn) {
             for (Entry<String, JsonNode> jsonNode : obj.entrySet()) {
                 final String key = jsonNode.getKey();
@@ -147,6 +151,7 @@ public class EarnSimulator {
                     supplyPositions.put(account, BigDecimal.ZERO);
                 }
                 supplyPositions.put(account, supplyPositions.get(account).add(amount));
+                market.totalDeposits = market.totalDeposits.add(amount);
                 market.numDeposits++;
                 simulatedPoolSize = simulatedPoolSize.add(amount);
             }
@@ -241,35 +246,41 @@ public class EarnSimulator {
     }
 
     private static void printMarketSummary() {
-//        BigDecimal netDepositsInUSD = netDeposits.multiply(coinPrices.get(market.coin));
-//        BigDecimal netBorrowsInUSD = netBorrows.multiply(coinPrices.get(market.coin));
-//        BigDecimal poolSizeInUSD = actualPoolSizes.get(market.coin).multiply(coinPrices.get(market.coin));
-//        BigDecimal totalBorrowsInUSD = market.totalBorrows.multiply(coinPrices.get(market.coin));
-//        BigDecimal totalRepaysInUSD = market.totalRepays.multiply(coinPrices.get(market.coin));
-//        BigDecimal totalWithdrawalsInUSD = market.totalWithdrawals.multiply(coinPrices.get(market.coin));
-//        BigDecimal totalDepositsInUSD = market.totalDeposits.multiply(coinPrices.get(market.coin));
+        market.netDeposits = market.totalDeposits.subtract(market.totalWithdrawals);
+        market.netBorrows = market.totalBorrows.subtract(market.totalRepays);
+        BigDecimal netDepositsInUSD = market.netDeposits.multiply(coinPrices.get(market.coin));
+        BigDecimal netBorrowsInUSD = market.netBorrows.multiply(coinPrices.get(market.coin));
+        grandTotalDepositsInUSD = grandTotalDepositsInUSD.add(netDepositsInUSD);
+        grandTotalBorrowsInUSD = grandTotalBorrowsInUSD.add(netBorrowsInUSD);
+        BigDecimal totalBorrowsInUSD = market.totalBorrows.multiply(coinPrices.get(market.coin));
+        BigDecimal totalWithdrawalsInUSD = market.totalWithdrawals.multiply(coinPrices.get(market.coin));
+        BigDecimal totalRepaysInUSD = market.totalRepays.multiply(coinPrices.get(market.coin));
+        BigDecimal totalDepositsInUSD = market.totalDeposits.multiply(coinPrices.get(market.coin));
         BigDecimal spreadInUSD = totalBorrowInterest.subtract(totalSupplyInterest).multiply(coinPrices.get(market.coin));
         BigDecimal totalOriginationFeesInUSD = totalOriginationFees.multiply(coinPrices.get(market.coin));
         BigDecimal totalSupplyInterestInUSD = totalSupplyInterest.multiply(coinPrices.get(market.coin));
         BigDecimal totalBorrowInterestInUSD = totalBorrowInterest.multiply(coinPrices.get(market.coin));
+        BigDecimal actualPoolSizeInUSD = actualPoolSizes.get(market.coin).multiply(coinPrices.get(market.coin));
+        BigDecimal simPoolSizeInUSD = simulatedPoolSize.multiply(coinPrices.get(market.coin));
         BigDecimal profitInUSD = profit.multiply(coinPrices.get(market.coin));
         System.out.println(DIVIDER);
-        System.out.println(String.format("coin              %25s ", market.coin));
-//        System.out.println(String.format("numDeposits       %25s ", market.numDeposits));
-//        System.out.println(String.format("numWithdrawals    %25s ", market.numWithdrawals));
-//        System.out.println(String.format("numBorrows        %25s ", market.numBorrows));
-//        System.out.println(String.format("numRepays         %25s ", market.numRepays));
-//        System.out.println(String.format("totalDeposits     %25f %25f", market.totalDeposits, totalDepositsInUSD));
-//        System.out.println(String.format("totalWithdrawals  %25f %25f", market.totalWithdrawals, totalWithdrawalsInUSD));
-//        System.out.println(String.format("OnDeposit         %25f %25f", netDeposits, netDepositsInUSD));
-//        System.out.println(String.format("totalBorrows      %25f %25f", market.totalBorrows, totalBorrowsInUSD));
-//        System.out.println(String.format("totalRepays       %25f %25f", market.totalRepays, totalRepaysInUSD));
-//        System.out.println(String.format("OnBorrow          %25f %25f", netBorrows, netBorrowsInUSD));
+        System.out.println(String.format("coin              %25s Value in USD", market.coin));
+        System.out.println(String.format("numDeposits       %25s ", market.numDeposits));
+        System.out.println(String.format("numWithdrawals    %25s ", market.numWithdrawals));
+        System.out.println(String.format("numBorrows        %25s ", market.numBorrows));
+        System.out.println(String.format("numRepays         %25s ", market.numRepays));
+        System.out.println(String.format("totalDeposits     %25f %25f", market.totalDeposits, totalDepositsInUSD));
+        System.out.println(String.format("totalWithdrawals  %25f %25f", market.totalWithdrawals, totalWithdrawalsInUSD));
+        System.out.println(String.format("netDeposit        %25f %25f", market.netDeposits, netDepositsInUSD));
+        System.out.println(String.format("totalBorrows      %25f %25f", market.totalBorrows, totalBorrowsInUSD));
+        System.out.println(String.format("totalRepays       %25f %25f", market.totalRepays, totalRepaysInUSD));
+        System.out.println(String.format("netBorrows        %25f %25f", market.netBorrows, netBorrowsInUSD));
         System.out.println(String.format("totalOrignFee     %25f %25f", totalOriginationFees, totalOriginationFeesInUSD));
         System.out.println(String.format("SplyInterestInUSD %25f %25f", totalSupplyInterest, totalSupplyInterestInUSD));
         System.out.println(String.format("BrowInterestInUSD %25f %25f", totalBorrowInterest, totalBorrowInterestInUSD));
-        System.out.println(String.format("spread            %25f %25f", spread, spreadInUSD));
-//        System.out.println(String.format("Pool size         %25f %25f", actualPoolSizes.get(market.coin), poolSizeInUSD));
+        System.out.println(String.format("Spread            %25f %25f", spread, spreadInUSD));
+        System.out.println(String.format("Actual Pool size  %25f %25f", actualPoolSizes.get(market.coin), actualPoolSizeInUSD));
+        System.out.println(String.format("Sim Pool size     %25f %25f", simulatedPoolSize, simPoolSizeInUSD));
         System.out.println(String.format("Profit            %25f %25f", profit, profitInUSD));
         System.out.println(DIVIDER);
 

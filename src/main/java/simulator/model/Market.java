@@ -10,10 +10,12 @@ public class Market {
     public int numBorrows = 0;
     public int numRepays = 0;
     public BigDecimal poolSize;
-    public BigDecimal totalDeposits=BigDecimal.ZERO;
-    public BigDecimal totalWithdrawals=BigDecimal.ZERO;
-    public BigDecimal totalBorrows=BigDecimal.ZERO;
-    public BigDecimal totalRepays=BigDecimal.ZERO;
+    public BigDecimal totalDeposits = BigDecimal.ZERO;
+    public BigDecimal totalWithdrawals = BigDecimal.ZERO;
+    public BigDecimal netDeposits = BigDecimal.ZERO;
+    public BigDecimal totalBorrows = BigDecimal.ZERO;
+    public BigDecimal totalRepays = BigDecimal.ZERO;
+    public BigDecimal netBorrows = BigDecimal.ZERO;
 
     public Market(String inCoin) {
         coin = inCoin;
